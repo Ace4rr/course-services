@@ -10,6 +10,9 @@ class AppSettings(BaseSettings):
     summary: str = "Course service summary"
 
 
+class AuthSettings(BaseSettings):
+    jwt_secret: str 
+    jwt_algorithm: str="HS256"
 @final
 class Settings(BaseSettings):
     app: AppSettings = AppSettings()

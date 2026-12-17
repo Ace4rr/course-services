@@ -1,8 +1,8 @@
-version: 1 disable_existing_loggers: false
+version: 1
+disable_existing_loggers: false
 formatters:
   base:
-    format: "%(asctime)s | %(process)d | %(thread)s | %(levelname)s | 
-%(name)s | %(funcName)s | %(message)s"
+    format: "%(asctime)s | %(process)d | %(thread)s | %(levelname)s | %(name)s | %(funcName)s | %(message)s"
     datefmt: "%Y-%m-%d %H:%M:%S"
 handlers:
   console:
@@ -13,7 +13,8 @@ loggers:
   src:
     level: DEBUG
     handlers: [console]
+    propagate: false
 root:
-    level: INFO
-    handlers: [console]
+  level: INFO
+  handlers: [console]
 

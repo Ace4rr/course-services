@@ -1,6 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -45,3 +46,26 @@ class Course(CourseCreate):
     id: UUID
     created_at: datetime
     updated_at: datetime
+
+
+class Pagination(BaseSchemaModel):
+    offset: int = Field(ge=0)
+    limit: int = Field(ge=1, le=100)
+    total: int = Field(ge=0)
+
+
+class Courses(BaseSchemaModel):
+    data: list[Course]
+    pagination: Pagination
+
+
+class ErrorDetail(BaseSchemaModel):
+    code: str
+    message: str
+    status: int
+    path: str
+    request_id: str
+
+
+class ErrorResponse(BaseSchemaModel):
+    error: ErrorDetail
