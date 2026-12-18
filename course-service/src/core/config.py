@@ -13,9 +13,17 @@ class AppSettings(BaseSettings):
 class AuthSettings(BaseSettings):
     jwt_secret: str 
     jwt_algorithm: str="HS256"
+
+
+class DatabaseSettings(BaseSettings):
+    url: str = "sqlite+aiosqlite:///./courses.db"
+    echo: bool = False
+
+
 @final
 class Settings(BaseSettings):
     app: AppSettings = AppSettings()
+    db: DatabaseSettings = DatabaseSettings()
     model_config = SettingsConfigDict(
         extra="allow",
         env_file=".env",

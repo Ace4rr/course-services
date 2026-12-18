@@ -71,3 +71,20 @@ uv run fastapi-codegen --input openapi.yaml --output generated --output-model-ty
 - **Factory Method** — `create_app(...)` и фабрики зависимостей (`require_roles(...)`, `get_course_use_case()`).
 - **Chain of Responsibility** — middleware (`request_id_middleware`) и обработчики исключений FastAPI.
 - **Принципы:** SOLID (DIP через порты, SRP по слоям), DRY, KISS, YAGNI, GRASP (Information Expert, Low Coupling, Indirection).
+
+## ЛР № 5: ORM, миграции и N+1
+
+- **ER-диаграмма**: [`course-service/docs/er-diagram.svg`](course-service/docs/er-diagram.svg) — `courses` ↔ `course_settings` (1:1), `courses` → `modules` (1:N), `courses` ↔ `students` через `course_students` (N:M), `outbox_events` (отдельная таблица событий без FK).
+- **ORM-модели**: `course-service/src/infrastructure/db/models.py` (`AsyncAttrs` + `DeclarativeBase`).
+- **Асинхронный доступ**: `SqlAlchemyCourseRepository`, `SqlAlchemyOutboxRepository`, `SqlAlchemyUnitOfWork` (заменяет `InMemoryUnitOfWork` в `get_course_use_case()`).
+- **Конкурентные изменения**: оптимистичная блокировка через `version_id_col = version`; `StaleDataError` конвертируется в `ConflictError` → `HTTP 409`.
+- **N+1**: в `tests/test_db_repository.py` через `sqlalchemy.event` (`before_cursor_execute`) и `sqlalchemy.inspect` подтверждено 4 `SELECT` при ленивой загрузке модулей для 3 курсов (`1 + 3`) и 2 `SELECT` при `selectinload(CourseModel.modules)` в `list_with_modules()`.
+- **Настройки**: `DatabaseSettings` (`DB__URL`, `DB__ECHO`), логгер `sqlalchemy.engine` в `course-service/log-config.yaml`.
+
+Миграции (`course-service`):
+```bash
+uv run alembic revision --autogenerate -m "init_schema"
+uv run alembic upgrade head
+uv run alembic downgrade base
+uv run alembic upgrade head
+```
