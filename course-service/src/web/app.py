@@ -2,9 +2,11 @@ from fastapi import APIRouter, FastAPI
 from fastapi.exceptions import RequestValidationError
 
 from src.core.config import Settings
+from src.domain.models import CourseNotFoundError
 from src.web.middlewares import (
     AppError,
     app_error_handler,
+    course_not_found_handler,
     request_id_middleware,
     unhandled_error_handler,
     validation_error_handler,
@@ -20,6 +22,7 @@ def create_app(
     app = FastAPI(**app_params)
     app.middleware("http")(request_id_middleware)
     app.add_exception_handler(AppError, app_error_handler)
+    app.add_exception_handler(CourseNotFoundError, course_not_found_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_exception_handler(Exception, unhandled_error_handler)
     for router in routers:

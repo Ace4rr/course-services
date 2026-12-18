@@ -40,3 +40,34 @@ cd course-service
 uv add --dev fastapi-code-generator
 uv run fastapi-codegen --input openapi.yaml --output generated --output-model-type pydantic_v2.BaseModel
 ```
+
+## ЛР № 4: Архитектура и паттерны (ADR)
+
+### Сравнение архитектурных паттернов
+
+| Паттерн | Плюсы | Минусы | Применимость |
+|---------|-------|--------|--------------|
+| MVC | Простой старт | Размывает бизнес-логику в контроллерах/моделях | Для UI-приложений, не лучший для API |
+| MVP | Чёткая логика в Presenter | Избыточный View-слой для REST API | Для desktop/mobile UI |
+| MVVM | Удобный data binding | Не нужен без реактивного UI | Для frontend/mobile |
+| Layered Architecture | Простое разделение по слоям | Риск жёсткой связности с БД | Подходит как основа |
+| Hexagonal Architecture (Ports & Adapters) | Изоляция домена, простая замена БД/клиентов и тесты | Чуть больше интерфейсов | Хорошо подходит для микросервиса |
+| Clean Architecture | Строгие границы зависимостей | Избыточная вложенность для небольшого сервиса | Оверхед на текущем масштабе |
+
+**Решение:** выбран гибрид **Layered + Hexagonal Architecture (Ports & Adapters)**.
+
+### Слои `course-service/src`
+
+- `src/domain/` — сущности (`CourseEntity`, `OutboxEvent`), доменные ошибки (`CourseNotFoundError`) и порты (`CourseRepository`, `OutboxRepository` через `abc.ABC`, `UnitOfWork` через `typing.Protocol`).
+- `src/core/` — use cases (`CourseUseCase`), конфиг и зависимости (`get_course_use_case`, JWT/RBAC). Не зависит от FastAPI-роутов и способа хранения.
+- `src/infrastructure/` — адаптеры хранения (`InMemoryCourseRepository`, `InMemoryOutboxRepository`, `InMemoryUnitOfWork` с откатом снимка состояния).
+- `src/web/` — HTTP-слой (FastAPI роуты, Pydantic-схемы, middleware и обработчики ошибок, в том числе `CourseNotFoundError -> 404`).
+
+### Паттерны и принципы
+
+- **Repository / Adapter** — абстракция доступа к курсам и outbox-событиям, легко заменить на SQLAlchemy в ЛР № 5.
+- **Unit of Work** — общая граница транзакции для изменений курса и записи событий с автоматическим rollback при ошибке.
+- **Transactional Outbox** — события `course.created`, `course.updated`, `course.replaced`, `course.deleted` сохраняются в той же транзакции, что и сущность.
+- **Factory Method** — `create_app(...)` и фабрики зависимостей (`require_roles(...)`, `get_course_use_case()`).
+- **Chain of Responsibility** — middleware (`request_id_middleware`) и обработчики исключений FastAPI.
+- **Принципы:** SOLID (DIP через порты, SRP по слоям), DRY, KISS, YAGNI, GRASP (Information Expert, Low Coupling, Indirection).

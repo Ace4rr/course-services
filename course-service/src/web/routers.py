@@ -3,18 +3,25 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from src.core.services import (
-    create_course,
-    delete_course,
-    get_course,
-    get_service_info,
-    list_courses,
-    replace_course,
-    update_course,
+from src.core.dependencies import (
+    get_course_use_case,
+    get_current_user,
+    get_idempotency_key,
+    require_roles,
 )
-from src.core.dependencies import get_current_user, get_idempotency_key, require_roles
+from src.core.services import get_service_info
+from src.core.use_cases import CourseUseCase
+from src.domain.models import CourseEntity
 from src.web.lifespans import lifespan_service_router
-from src.web.schemas import Course, CourseCreate, Courses, CourseUpdate, ServiceInfo
+from src.web.schemas import (
+    Course,
+    CourseCreate,
+    Courses,
+    CourseStatus,
+    CourseUpdate,
+    Pagination,
+    ServiceInfo,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -29,6 +36,18 @@ courses_router = APIRouter(
     prefix="/api/v1/courses",
     tags=["courses"],
 )
+
+
+def _to_course_schema(entity: CourseEntity) -> Course:
+    return Course(
+        id=entity.id,
+        title=entity.title,
+        description=entity.description,
+        professor_id=entity.professor_id,
+        status=CourseStatus(entity.status),
+        created_at=entity.created_at,
+        updated_at=entity.updated_at,
+    )
 
 
 @service_router.get(
@@ -46,50 +65,86 @@ async def get_courses_route(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=10, ge=1, le=100),
     sort: str | None = Query(default=None),
+    use_case: CourseUseCase = Depends(get_course_use_case),
     _user: dict[str, object] = Depends(get_current_user),
 ) -> Courses:
-    return await list_courses(offset=offset, limit=limit, sort=sort)
+    items, total = await use_case.list_courses(
+        offset=offset,
+        limit=limit,
+        sort=sort,
+    )
+    return Courses(
+        data=[_to_course_schema(item) for item in items],
+        pagination=Pagination(offset=offset, limit=limit, total=total),
+    )
 
 
 @courses_router.post("", response_model=Course, status_code=201)
 async def create_course_route(
     payload: CourseCreate,
+    use_case: CourseUseCase = Depends(get_course_use_case),
     _idempotency_key: UUID = Depends(get_idempotency_key),
     _user: dict[str, object] = Depends(require_roles("admin")),
 ) -> Course:
-    return await create_course(payload)
+    created = await use_case.create_course(
+        title=payload.title,
+        description=payload.description,
+        professor_id=payload.professor_id,
+        status=payload.status.value,
+    )
+    return _to_course_schema(created)
 
 
 @courses_router.get("/{course_id}", response_model=Course, status_code=200)
 async def get_course_route(
     course_id: UUID,
+    use_case: CourseUseCase = Depends(get_course_use_case),
     _user: dict[str, object] = Depends(get_current_user),
 ) -> Course:
-    return await get_course(course_id)
+    course = await use_case.get_course(course_id=course_id)
+    return _to_course_schema(course)
 
 
 @courses_router.patch("/{course_id}", response_model=Course, status_code=200)
 async def patch_course_route(
     course_id: UUID,
     payload: CourseUpdate,
+    use_case: CourseUseCase = Depends(get_course_use_case),
     _user: dict[str, object] = Depends(require_roles("professor", "admin")),
 ) -> Course:
-    return await update_course(course_id, payload)
+    updated = await use_case.update_course(
+        course_id=course_id,
+        title=payload.title,
+        description=payload.description,
+        professor_id=payload.professor_id,
+        status=payload.status.value if payload.status is not None else None,
+        fields_set=set(payload.model_fields_set),
+    )
+    return _to_course_schema(updated)
 
 
 @courses_router.put("/{course_id}", response_model=Course, status_code=200)
 async def put_course_route(
     course_id: UUID,
     payload: CourseCreate,
+    use_case: CourseUseCase = Depends(get_course_use_case),
     _user: dict[str, object] = Depends(require_roles("admin")),
 ) -> Course:
-    return await replace_course(course_id, payload)
+    replaced = await use_case.replace_course(
+        course_id=course_id,
+        title=payload.title,
+        description=payload.description,
+        professor_id=payload.professor_id,
+        status=payload.status.value,
+    )
+    return _to_course_schema(replaced)
 
 
 @courses_router.delete("/{course_id}", status_code=204)
 async def delete_course_route(
     course_id: UUID,
+    use_case: CourseUseCase = Depends(get_course_use_case),
     _user: dict[str, object] = Depends(require_roles("admin")),
 ) -> Response:
-    await delete_course(course_id)
+    await use_case.delete_course(course_id=course_id)
     return Response(status_code=204)
