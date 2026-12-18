@@ -20,10 +20,27 @@ class DatabaseSettings(BaseSettings):
     echo: bool = False
 
 
+class IntegrationSettings(BaseSettings):
+    base_url: str = "http://127.0.0.1:8090"
+    timeout_seconds: float = 2.0
+    max_retries: int = 2
+    retry_backoff_seconds: float = 0.2
+    max_concurrency: int = 5
+    circuit_failure_threshold: int = 3
+    circuit_recovery_timeout: float = 10.0
+
+
+class WebhookSettings(BaseSettings):
+    secret: str = "dev-webhook-secret"
+    max_age_seconds: int = 300
+
+
 @final
 class Settings(BaseSettings):
     app: AppSettings = AppSettings()
     db: DatabaseSettings = DatabaseSettings()
+    integration: IntegrationSettings = IntegrationSettings()
+    webhook: WebhookSettings = WebhookSettings()
     model_config = SettingsConfigDict(
         extra="allow",
         env_file=".env",

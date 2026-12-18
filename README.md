@@ -88,3 +88,21 @@ uv run alembic upgrade head
 uv run alembic downgrade base
 uv run alembic upgrade head
 ```
+
+## ЛР № 6: Интеграции, отказоустойчивость и Webhook
+
+### Внешние сервисы и политики
+
+| Сервис | Назначение | Timeout | Retry | Circuit Breaker | Bulkhead |
+|--------|------------|---------|-------|-----------------|----------|
+| `user-service` | Проверка преподавателей и студентов | `INTEGRATION__TIMEOUT_SECONDS` (2.0 с) | `INTEGRATION__MAX_RETRIES` (2) + линейный backoff | Порог 3 ошибки, восстановление 10 с | `INTEGRATION__MAX_CONCURRENCY` (5) |
+| `notification-service` | Уведомления о событиях курса | `INTEGRATION__TIMEOUT_SECONDS` (2.0 с) | `INTEGRATION__MAX_RETRIES` (2) + линейный backoff | Порог 3 ошибки, восстановление 10 с | `INTEGRATION__MAX_CONCURRENCY` (5) |
+| `plagiarism-service` | Проверка работ курса | `INTEGRATION__TIMEOUT_SECONDS` (2.0 с) | `INTEGRATION__MAX_RETRIES` (2) + линейный backoff | Порог 3 ошибки, восстановление 10 с | `INTEGRATION__MAX_CONCURRENCY` (5) |
+
+- **HTTP-клиент и ACL**: `course-service/src/infrastructure/http/client.py` (`ReliableHttpClient`, `SimpleCircuitBreaker` на `httpx`), `course-service/src/infrastructure/http/acl.py` (`ExternalServiceACL`), порт `ExternalIntegrationPort` в `src/domain/ports.py`.
+- **Webhook**: `POST /api/v1/webhooks/events` (`course-service/src/web/webhooks.py`):
+  - подпись `X-Webhook-Signature` = `HMAC-SHA256(secret, "{timestamp}." + raw_body)` через `hmac.compare_digest` (защита от подмен);
+  - проверка свежести `X-Webhook-Timestamp` в пределах `WEBHOOK__MAX_AGE_SECONDS` (защита от replay-атак);
+  - дедупликация по `event_id` (`202 accepted` при первом получении, `200 duplicate` при повторе).
+- **Переменные окружения**: `INTEGRATION__BASE_URL`, `INTEGRATION__TIMEOUT_SECONDS`, `INTEGRATION__MAX_RETRIES`, `INTEGRATION__RETRY_BACKOFF_SECONDS`, `INTEGRATION__MAX_CONCURRENCY`, `INTEGRATION__CIRCUIT_FAILURE_THRESHOLD`, `INTEGRATION__CIRCUIT_RECOVERY_TIMEOUT`, `WEBHOOK__SECRET`, `WEBHOOK__MAX_AGE_SECONDS`.
+- **Тесты отказов**: `course-service/tests/flaky_server.py` и `course-service/tests/test_integrations.py` (`500`, `delay`/timeout, `broken_content`, `broken_stream`, Circuit Breaker, Bulkhead, ACL, Webhook).
