@@ -1,15 +1,21 @@
 from celery import Celery
+
 from src.core.config import get_settings
 
-settings=get_settings()
-celery_app=Celery(
+settings = get_settings()
+broker_url = settings.celery.broker_url
+result_backend = settings.celery.result_backend
+
+celery_app = Celery(
     "course_service",
-    broker=settings.celery.broker_url,
-    backend=settings.celery.result_backend,
+    broker=broker_url,
+    backend=result_backend,
     include=["src.tasks.course_tasks"],
-    )
+)
 
 celery_app.conf.update(
+    broker_url=broker_url,
+    result_backend=result_backend,
     task_serializer="json",
     result_serializer="json",
     accept_content=["json"],

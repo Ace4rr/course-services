@@ -7,6 +7,8 @@ import pytest
 from src.core.config import get_settings
 from src.infrastructure.redis_client import RedisAdapter
 
+pytestmark = pytest.mark.integration
+
 
 def _docker_available() -> bool:
     if shutil.which("docker") is None:

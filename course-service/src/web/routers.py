@@ -13,6 +13,7 @@ from src.core.services import get_service_info
 from src.core.use_cases import CourseUseCase
 from src.domain.models import CourseEntity
 from src.web.lifespans import lifespan_service_router
+from src.web.middlewares import AppError
 from src.web.schemas import (
     Course,
     CourseCreate,
@@ -36,6 +37,13 @@ courses_router = APIRouter(
     prefix="/api/v1/courses",
     tags=["courses"],
 )
+
+
+def _user_allowed_course_ids(user: dict[str, object]) -> set[str]:
+    raw = user.get("courses")
+    if isinstance(raw, list):
+        return {str(item) for item in raw}
+    return set()
 
 
 def _to_course_schema(entity: CourseEntity) -> Course:
@@ -66,13 +74,17 @@ async def get_courses_route(
     limit: int = Query(default=10, ge=1, le=100),
     sort: str | None = Query(default=None),
     use_case: CourseUseCase = Depends(get_course_use_case),
-    _user: dict[str, object] = Depends(get_current_user),
+    user: dict[str, object] = Depends(get_current_user),
 ) -> Courses:
     items, total = await use_case.list_courses(
         offset=offset,
         limit=limit,
         sort=sort,
     )
+    if user.get("role") == "student":
+        allowed_ids = _user_allowed_course_ids(user)
+        items = [item for item in items if str(item.id) in allowed_ids]
+        total = len(items)
     return Courses(
         data=[_to_course_schema(item) for item in items],
         pagination=Pagination(offset=offset, limit=limit, total=total),
@@ -99,8 +111,17 @@ async def create_course_route(
 async def get_course_route(
     course_id: UUID,
     use_case: CourseUseCase = Depends(get_course_use_case),
-    _user: dict[str, object] = Depends(get_current_user),
+    user: dict[str, object] = Depends(get_current_user),
 ) -> Course:
+    if (
+        user.get("role") == "student"
+        and str(course_id) not in _user_allowed_course_ids(user)
+    ):
+        raise AppError(
+            code="FORBIDDEN",
+            message="Нет доступа к этому курсу",
+            status_code=403,
+        )
     course = await use_case.get_course(course_id=course_id)
     return _to_course_schema(course)
 
@@ -110,8 +131,20 @@ async def patch_course_route(
     course_id: UUID,
     payload: CourseUpdate,
     use_case: CourseUseCase = Depends(get_course_use_case),
-    _user: dict[str, object] = Depends(require_roles("professor", "admin")),
+    user: dict[str, object] = Depends(require_roles("professor", "admin")),
 ) -> Course:
+    if user.get("role") == "professor":
+        existing = await use_case.get_course(course_id=course_id)
+        is_owner = existing.professor_id is not None and str(
+            existing.professor_id
+        ) == str(user.get("sub"))
+        in_courses = str(course_id) in _user_allowed_course_ids(user)
+        if not is_owner and not in_courses:
+            raise AppError(
+                code="FORBIDDEN",
+                message="Недостаточно прав для редактирования чужого курса",
+                status_code=403,
+            )
     updated = await use_case.update_course(
         course_id=course_id,
         title=payload.title,

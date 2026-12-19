@@ -8,22 +8,65 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-courses}
     networks:
       - backend
-  redis:
+
+  cache:
     image: redis:7-alpine
-    container_name: redis
+    container_name: cache
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
     networks:
       - backend
-  celery-worker:
+
+  tasks_broker:
+    image: redis:7-alpine
+    container_name: tasks_broker
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    networks:
+      - backend
+
+  migrations:
+    image: course-service/ace4rr:20261219
     build:
       context: ./course-service
       dockerfile: Dockerfile
-    container_name: celery-worker
-    entrypoint: [ "celery", "-A", "src.infrastructure.celery_app:celery_app", "worker", "--loglevel=info" ]
+    container_name: migrations
+    entrypoint: ["alembic", "upgrade", "head"]
+    restart: "no"
     env_file: ./course-service/.env
-    depends_on:
-      - redis
+    environment:
+      DB__URL: sqlite+aiosqlite:////app/data/courses.db
+    volumes:
+      - course_data:/app/data
     networks:
       - backend
+
+  celery-worker:
+    image: course-service/ace4rr:20261219
+    container_name: celery-worker
+    entrypoint: ["celery", "-A", "src.infrastructure.celery_app:celery_app", "worker", "--loglevel=info"]
+    env_file: ./course-service/.env
+    environment:
+      REDIS__URL: redis://cache:6379/0
+      CELERY__BROKER_URL: redis://tasks_broker:6379/0
+      CELERY__RESULT_BACKEND: redis://tasks_broker:6379/1
+    depends_on:
+      - tasks_broker
+    networks:
+      - backend
+
+  tasks_scheduler:
+    image: course-service/ace4rr:20261219
+    container_name: tasks_scheduler
+    entrypoint: ["celery", "-A", "src.infrastructure.celery_app:celery_app", "beat", "--loglevel=info"]
+    env_file: ./course-service/.env
+    environment:
+      REDIS__URL: redis://cache:6379/0
+      CELERY__BROKER_URL: redis://tasks_broker:6379/0
+      CELERY__RESULT_BACKEND: redis://tasks_broker:6379/1
+    depends_on:
+      - tasks_broker
+    networks:
+      - backend
+
   course-service:
     image: course-service/ace4rr:20261219
     build:
@@ -31,14 +74,31 @@ services:
       dockerfile: Dockerfile
     container_name: course-service
     env_file: ./course-service/.env
+    environment:
+      DB__URL: sqlite+aiosqlite:////app/data/courses.db
+      REDIS__URL: redis://cache:6379/0
+      CELERY__BROKER_URL: redis://tasks_broker:6379/0
+      CELERY__RESULT_BACKEND: redis://tasks_broker:6379/1
+    volumes:
+      - course_data:/app/data
     restart: always
     ports:
       - "8000:8000"
     depends_on:
-      - db
-      - redis
+      migrations:
+        condition: service_completed_successfully
+      db:
+        condition: service_started
+      cache:
+        condition: service_started
+      tasks_broker:
+        condition: service_started
     networks:
       - backend
+
+volumes:
+  course_data: {}
+
 networks:
   backend:
     driver: bridge

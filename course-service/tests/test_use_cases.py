@@ -5,8 +5,11 @@ from uuid import uuid4
 import pytest
 
 from src.core.use_cases import CourseUseCase
+
 from src.domain.models import CourseEntity, CourseNotFoundError, OutboxEvent
 from src.infrastructure.in_memory import InMemoryUnitOfWork
+
+pytestmark = pytest.mark.unit
 
 
 def test_create_and_get_course_writes_outbox() -> None:

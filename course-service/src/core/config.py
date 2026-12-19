@@ -11,8 +11,8 @@ class AppSettings(BaseSettings):
 
 
 class AuthSettings(BaseSettings):
-    jwt_secret: str
-    jwt_algorithm: str="HS256"
+    jwt_secret: str = "dev-jwt-secret"
+    jwt_algorithm: str = "HS256"
 
 
 class DatabaseSettings(BaseSettings):
@@ -51,6 +51,7 @@ class CelerySettings(BaseSettings):
 @final
 class Settings(BaseSettings):
     app: AppSettings = AppSettings()
+    auth: AuthSettings = AuthSettings()
     db: DatabaseSettings = DatabaseSettings()
     integration: IntegrationSettings = IntegrationSettings()
     webhook: WebhookSettings = WebhookSettings()

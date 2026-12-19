@@ -17,6 +17,8 @@ from src.infrastructure.db.repositories import SqlAlchemyCourseRepository
 from src.infrastructure.db.session import create_engine_and_session_factory
 from src.infrastructure.db.uow import SqlAlchemyUnitOfWork
 
+pytestmark = pytest.mark.integration
+
 
 async def _create_memory_db():
     engine, session_factory = create_engine_and_session_factory(

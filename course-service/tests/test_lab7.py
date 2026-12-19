@@ -1,14 +1,18 @@
 import asyncio
 
+import pytest
 from fastapi.testclient import TestClient
 
 from src.core import services
+
 from src.core.config import get_settings
 from src.infrastructure.redis_client import redis_adapter
 from src.tasks import course_tasks
 from src.web.app import create_app
 from src.web.routers import courses_router, service_router
 from src.web.schemas import CourseCreate
+
+pytestmark = pytest.mark.unit
 
 
 def test_rate_limit_middleware_blocks_when_exceeded(monkeypatch) -> None:
