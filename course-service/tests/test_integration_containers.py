@@ -23,7 +23,14 @@ def _docker_available() -> bool:
 
 @pytest.mark.skipif(not _docker_available(), reason="Docker daemon is not available")
 def test_redis_adapter_with_testcontainers(monkeypatch) -> None:
-    from testcontainers.redis import RedisContainer
+    from testcontainers.core.config import testcontainers_config
+
+    try:
+        from testcontainers.community.redis import RedisContainer
+    except ImportError:
+        from testcontainers.redis import RedisContainer
+
+    monkeypatch.setattr(testcontainers_config, "ryuk_disabled", True)
 
     async def run(redis_url: str) -> None:
         settings = get_settings()

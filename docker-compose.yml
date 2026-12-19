@@ -8,25 +8,22 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-courses}
     networks:
       - backend
-
   redis:
     image: redis:7-alpine
     container_name: redis
     networks:
       - backend
-
   celery-worker:
     build:
       context: ./course-service
       dockerfile: Dockerfile
     container_name: celery-worker
-    entrypoint: ["celery", "-A", "src.infrastructure.celery_app:celery_app", "worker", "--loglevel=info"]
+    entrypoint: [ "celery", "-A", "src.infrastructure.celery_app:celery_app", "worker", "--loglevel=info" ]
     env_file: ./course-service/.env
     depends_on:
       - redis
     networks:
       - backend
-
   course-service:
     image: course-service/ace4rr:20261219
     build:
@@ -42,7 +39,6 @@ services:
       - redis
     networks:
       - backend
-
 networks:
   backend:
     driver: bridge
