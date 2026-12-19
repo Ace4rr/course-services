@@ -34,6 +34,19 @@ class WebhookSettings(BaseSettings):
     secret: str = "dev-webhook-secret"
     max_age_seconds: int = 300
 
+class RedisSettings(BaseSettings):
+    url: str = "redis://127.0.0.1:6379/0"
+    cache_enabled: bool = True
+    idempotency_ttl: int = 86400
+    course_cache_ttl: int = 300
+    list_cache_ttl: int = 60
+    rate_limit_requests: int = 60
+    rate_limit_window: int = 60
+
+class CelerySettings(BaseSettings):
+    broker_url: str = "redis://127.0.0.1:6379/1"
+    result_backend: str = "redis://127.0.0.1:6379/2"
+    task_always_eager: bool = False
 
 @final
 class Settings(BaseSettings):
@@ -41,6 +54,8 @@ class Settings(BaseSettings):
     db: DatabaseSettings = DatabaseSettings()
     integration: IntegrationSettings = IntegrationSettings()
     webhook: WebhookSettings = WebhookSettings()
+    redis: RedisSettings = RedisSettings()
+    celery: CelerySettings = CelerySettings()
     model_config = SettingsConfigDict(
         extra="allow",
         env_file=".env",
