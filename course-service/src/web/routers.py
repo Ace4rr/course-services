@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
 
+from src.core.config import get_settings
 from src.core.dependencies import (
     get_course_use_case,
     get_current_user,
@@ -12,6 +13,7 @@ from src.core.dependencies import (
 from src.core.services import get_service_info
 from src.core.use_cases import CourseUseCase
 from src.domain.models import CourseEntity
+from src.infrastructure.redis_client import redis_adapter
 from src.web.lifespans import lifespan_service_router
 from src.web.middlewares import AppError
 from src.web.schemas import (
@@ -26,6 +28,7 @@ from src.web.schemas import (
 
 
 logger = logging.getLogger(__name__)
+_idempotency_store: dict[str, str] = {}
 
 service_router = APIRouter(
     prefix="/service",
@@ -95,16 +98,31 @@ async def get_courses_route(
 async def create_course_route(
     payload: CourseCreate,
     use_case: CourseUseCase = Depends(get_course_use_case),
-    _idempotency_key: UUID = Depends(get_idempotency_key),
+    idempotency_key: UUID = Depends(get_idempotency_key),
     _user: dict[str, object] = Depends(require_roles("admin")),
 ) -> Course:
+    cache_key = f"idempotency:create_course:{idempotency_key}"
+    cached = await redis_adapter.get(cache_key)
+    if cached is None:
+        cached = _idempotency_store.get(cache_key)
+    if cached is not None:
+        return Course.model_validate_json(cached)
+
     created = await use_case.create_course(
         title=payload.title,
         description=payload.description,
         professor_id=payload.professor_id,
         status=payload.status.value,
     )
-    return _to_course_schema(created)
+    schema = _to_course_schema(created)
+    serialized = schema.model_dump_json()
+    _idempotency_store[cache_key] = serialized
+    await redis_adapter.set(
+        cache_key,
+        serialized,
+        ttl=get_settings().redis.idempotency_ttl,
+    )
+    return schema
 
 
 @courses_router.get("/{course_id}", response_model=Course, status_code=200)

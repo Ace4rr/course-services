@@ -9,6 +9,7 @@ from src.core.config import get_settings
 from src.core.dependencies import get_course_use_case
 from src.core.use_cases import CourseUseCase
 from src.infrastructure.in_memory import InMemoryUnitOfWork
+from src.web import routers
 from src.web.app import create_app
 from src.web.routers import courses_router
 
@@ -137,3 +138,31 @@ def test_student_sees_only_assigned_courses() -> None:
     forbidden_detail = client.get(f"/api/v1/courses/{c2.id}", headers=headers)
     assert forbidden_detail.status_code == 403
     assert forbidden_detail.json()["error"]["code"] == "FORBIDDEN"
+
+
+def test_create_course_idempotency_key_deduplicates() -> None:
+    routers._idempotency_store.clear()
+    client, _use_case = _setup_client()
+    token = _make_token(sub="1", role="admin")
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Idempotency-Key": "11111111-1111-1111-1111-111111111111",
+    }
+    body = {
+        "title": "Idempotent Course Title",
+        "professor_id": 10,
+        "status": "DRAFT",
+    }
+
+    first = client.post("/api/v1/courses", json=body, headers=headers)
+    second = client.post("/api/v1/courses", json=body, headers=headers)
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert first.json()["id"] == second.json()["id"]
+
+    listing = client.get(
+        "/api/v1/courses",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert listing.status_code == 200
+    assert listing.json()["pagination"]["total"] == 1
