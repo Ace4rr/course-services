@@ -4,6 +4,7 @@ import time
 import jwt
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 
 from src.core.config import get_settings
 from src.core.dependencies import get_course_use_case
@@ -166,3 +167,28 @@ def test_create_course_idempotency_key_deduplicates() -> None:
     )
     assert listing.status_code == 200
     assert listing.json()["pagination"]["total"] == 1
+
+
+def test_db_error_returns_500() -> None:
+    class BrokenUseCase:
+        async def list_courses(
+            self,
+            offset: int = 0,
+            limit: int = 10,
+            sort: str | None = None,
+        ):
+            raise OperationalError("SELECT 1", {}, Exception("db down"))
+
+    settings = get_settings()
+    app = create_app(settings=settings, routers=(courses_router,))
+    app.dependency_overrides[get_course_use_case] = lambda: BrokenUseCase()
+    client = TestClient(app, raise_server_exceptions=False)
+    token = _make_token(sub="1", role="admin")
+
+    response = client.get(
+        "/api/v1/courses",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "DATABASE_UNAVAILABLE"
+    assert response.headers.get("X-Request-ID")

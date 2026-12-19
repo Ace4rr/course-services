@@ -4,7 +4,7 @@ import time
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import JSONResponse
 
 from src.core.config import get_settings
@@ -62,12 +62,15 @@ webhooks_router = APIRouter(prefix="/api/v1/webhooks", tags=["webhooks"])
 @webhooks_router.post("/events", response_model=WebhookResponse)
 async def receive_webhook_event(
     request: Request,
+    payload: WebhookPayload,
+    x_webhook_timestamp: str | None = Header(default=None, alias="X-Webhook-Timestamp"),
+    x_webhook_signature: str | None = Header(default=None, alias="X-Webhook-Signature"),
     inbox: WebhookInbox = Depends(get_webhook_inbox),
 ) -> JSONResponse:
     settings = get_settings()
     raw_body = await request.body()
-    signature = request.headers.get("X-Webhook-Signature")
-    timestamp = request.headers.get("X-Webhook-Timestamp")
+    signature = x_webhook_signature
+    timestamp = x_webhook_timestamp
 
     if timestamp is None:
         raise AppError(

@@ -6,6 +6,11 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-courses}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-courses}"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
     networks:
       - backend
 
@@ -33,9 +38,10 @@ services:
     restart: "no"
     env_file: ./course-service/.env
     environment:
-      DB__URL: sqlite+aiosqlite:////app/data/courses.db
-    volumes:
-      - course_data:/app/data
+      DB__URL: postgresql+asyncpg://postgres:postgres@db:5432/courses
+    depends_on:
+      db:
+        condition: service_healthy
     networks:
       - backend
 
@@ -75,12 +81,10 @@ services:
     container_name: course-service
     env_file: ./course-service/.env
     environment:
-      DB__URL: sqlite+aiosqlite:////app/data/courses.db
+      DB__URL: postgresql+asyncpg://postgres:postgres@db:5432/courses
       REDIS__URL: redis://cache:6379/0
       CELERY__BROKER_URL: redis://tasks_broker:6379/0
       CELERY__RESULT_BACKEND: redis://tasks_broker:6379/1
-    volumes:
-      - course_data:/app/data
     restart: always
     ports:
       - "8000:8000"
@@ -95,9 +99,6 @@ services:
         condition: service_started
     networks:
       - backend
-
-volumes:
-  course_data: {}
 
 networks:
   backend:

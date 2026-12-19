@@ -22,6 +22,7 @@ from src.web.schemas import (
     Courses,
     CourseStatus,
     CourseUpdate,
+    ErrorResponse,
     Pagination,
     ServiceInfo,
 )
@@ -39,6 +40,13 @@ service_router = APIRouter(
 courses_router = APIRouter(
     prefix="/api/v1/courses",
     tags=["courses"],
+    responses={
+        401: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+        500: {"model": ErrorResponse},
+    },
 )
 
 
@@ -67,7 +75,10 @@ def _to_course_schema(entity: CourseEntity) -> Course:
     response_model=ServiceInfo,
     status_code=200,
 )
-def info() -> ServiceInfo:
+async def info(
+    use_case: CourseUseCase = Depends(get_course_use_case),
+) -> ServiceInfo:
+    await use_case.list_courses(offset=0, limit=1)
     return get_service_info()
 
 
@@ -199,3 +210,4 @@ async def delete_course_route(
 ) -> Response:
     await use_case.delete_course(course_id=course_id)
     return Response(status_code=204)
+

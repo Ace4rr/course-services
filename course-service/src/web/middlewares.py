@@ -121,6 +121,15 @@ async def validation_error_handler(
     )
 
 
+async def db_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    return _build_error_responce(
+        request,
+        code="DATABASE_UNAVAILABLE",
+        message="База данных недоступна",
+        status_code=500,
+    )
+
+
 async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
     return _build_error_responce(
         request,
