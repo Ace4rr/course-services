@@ -37,6 +37,7 @@ test = [
     "pytest==9.1.1",
     "pytest-asyncio==1.4.0",
     "pytest-cov==7.1.0",
+    "testcontainers>=4.15.0",
 ]
 [tool.pylint.main]
 # Analyse import fallback blocks. This can be used to support both Python 2 and 3
