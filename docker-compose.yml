@@ -1,0 +1,48 @@
+services:
+  db:
+    image: postgres:19-alpine
+    container_name: db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-courses}
+    networks:
+      - backend
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    networks:
+      - backend
+
+  celery-worker:
+    build:
+      context: ./course-service
+      dockerfile: Dockerfile
+    container_name: celery-worker
+    entrypoint: ["celery", "-A", "src.infrastructure.celery_app:celery_app", "worker", "--loglevel=info"]
+    env_file: ./course-service/.env
+    depends_on:
+      - redis
+    networks:
+      - backend
+
+  course-service:
+    image: course-service/ace4rr:20261219
+    build:
+      context: ./course-service
+      dockerfile: Dockerfile
+    container_name: course-service
+    env_file: ./course-service/.env
+    restart: always
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      - redis
+    networks:
+      - backend
+
+networks:
+  backend:
+    driver: bridge

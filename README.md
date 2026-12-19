@@ -41,3 +41,18 @@ uv run pytest
 - ACL: `ExternalServiceACL`, порт `ExternalIntegrationPort`.
 - Webhook: `POST /api/v1/webhooks/events` — проверка `X-Webhook-Signature` (`HMAC-SHA256`, `hmac.compare_digest`), свежесть `X-Webhook-Timestamp`, дедупликация по `event_id` (`202 accepted` / `200 duplicate`).
 - Конфигурация: `INTEGRATION__BASE_URL`, `INTEGRATION__TIMEOUT_SECONDS`, `INTEGRATION__MAX_RETRIES`, `INTEGRATION__RETRY_BACKOFF_SECONDS`, `INTEGRATION__MAX_CONCURRENCY`, `INTEGRATION__CIRCUIT_FAILURE_THRESHOLD`, `INTEGRATION__CIRCUIT_RECOVERY_TIMEOUT`, `WEBHOOK__SECRET`, `WEBHOOK__MAX_AGE_SECONDS`.
+
+## Кеширование и фоновые задачи (ЛР № 7)
+
+- Кэш (`Cache Aside`, `RedisAdapter` в `course-service/src/infrastructure/redis_client.py`): карточка курса `course:{id}` (`REDIS__COURSE_CACHE_TTL`, 300 с), списки `courses:v{version}:{offset}:{limit}:{sort}` (`REDIS__LIST_CACHE_TTL`, 60 с).
+- Инвалидация: при создании, обновлении, замене и удалении курса удаляется ключ карточки и увеличивается счётчик `courses:list_version`.
+- Rate limiting: `rate_limit_middleware` (Lua-скрипт `INCR`/`EXPIRE`/`TTL`), `REDIS__RATE_LIMIT_REQUESTS` (60), `REDIS__RATE_LIMIT_WINDOW` (60 с), ответ `429` с `Retry-After`.
+- Фоновые задачи (`Celery`, `src/infrastructure/celery_app.py`, `src/tasks/course_tasks.py`): `dispatch_submission_check` (retry + exponential backoff, идемпотентность через `SET NX EX`), `send_course_notification` (`autoretry_for`, `retry_backoff`, `retry_jitter`), периодические `process_outbox_events` и `cleanup_stale_submissions` (`beat_schedule`).
+- Конфигурация: `REDIS__URL`, `REDIS__CACHE_ENABLED`, `REDIS__IDEMPOTENCY_TTL`, `CELERY__BROKER_URL`, `CELERY__RESULT_BACKEND`, `CELERY__TASK_ALWAYS_EAGER`.
+
+## Контейнеризация, тесты и CI (ЛР № 8)
+
+- Docker: многоэтапный `course-service/Dockerfile` (сборка через `uv`, копирование `alembic.ini` и `migrations/`, запуск от непривилегированного `appuser`), исключения в `course-service/.dockerignore`.
+- Оркестрация: `docker-compose.yml` (`db`, `redis`, `celery-worker`, `course-service` в общей сети `backend`; наружу открыт только порт `8000` у `course-service`). Пример env: `course-service/.env.example`.
+- Тестирование: `uv run pytest --cov=src --cov-fail-under=75` (покрытие >= 75 %); интеграционный тест с `testcontainers` в `course-service/tests/test_integration_containers.py` (запускается при доступном Docker).
+- CI: `.github/workflows/ci.yml` (`ruff check --select E,F,W`, `pytest --cov=src --cov-fail-under=75`, сборка образа `course-service/ace4rr:20261219`).

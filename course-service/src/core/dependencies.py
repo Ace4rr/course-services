@@ -31,7 +31,9 @@ def _get_session_factory() -> async_sessionmaker[AsyncSession]:
 
 
 def get_course_use_case() -> CourseUseCase:
-    return CourseUseCase(uow=SqlAlchemyUnitOfWork(session_factory=_get_session_factory()))
+    return CourseUseCase(
+        uow=SqlAlchemyUnitOfWork(session_factory=_get_session_factory())
+    )
 
 
 def get_external_acl() -> ExternalServiceACL:

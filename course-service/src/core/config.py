@@ -11,7 +11,7 @@ class AppSettings(BaseSettings):
 
 
 class AuthSettings(BaseSettings):
-    jwt_secret: str 
+    jwt_secret: str
     jwt_algorithm: str="HS256"
 
 

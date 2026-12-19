@@ -8,6 +8,7 @@ from src.web.middlewares import (
     app_error_handler,
     conflict_error_handler,
     course_not_found_handler,
+    rate_limit_middleware,
     request_id_middleware,
     unhandled_error_handler,
     validation_error_handler,
@@ -21,6 +22,7 @@ def create_app(
 ) -> FastAPI:
     app_params = {**settings.app.model_dump(), **params}
     app = FastAPI(**app_params)
+    app.middleware("http")(rate_limit_middleware)
     app.middleware("http")(request_id_middleware)
     app.add_exception_handler(AppError, app_error_handler)
     app.add_exception_handler(CourseNotFoundError, course_not_found_handler)

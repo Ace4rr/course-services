@@ -86,7 +86,9 @@ def test_sqlalchemy_uow_crud_and_outbox() -> None:
             with pytest.raises(CourseNotFoundError):
                 await use_case.get_course(course_id=created.id)
 
-            async with SqlAlchemyUnitOfWork(session_factory=session_factory) as read_uow:
+            async with SqlAlchemyUnitOfWork(
+                session_factory=session_factory
+            ) as read_uow:
                 events = await read_uow.outbox.list_unpublished()
                 assert [event.event_type for event in events] == [
                     "course.created",
@@ -130,7 +132,9 @@ def test_sqlalchemy_uow_rollback() -> None:
                     await uow.outbox.add(outbox_event)
                     raise RuntimeError("boom")
 
-            async with SqlAlchemyUnitOfWork(session_factory=session_factory) as check_uow:
+            async with SqlAlchemyUnitOfWork(
+                session_factory=session_factory
+            ) as check_uow:
                 items, total = await check_uow.courses.list(
                     offset=0,
                     limit=10,

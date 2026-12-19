@@ -81,10 +81,20 @@ class CourseUseCase:
             if existing is None:
                 raise CourseNotFoundError(course_id)
 
-            new_title = title if "title" in fields_set and title is not None else existing.title
-            new_description = description if "description" in fields_set else existing.description
-            new_professor_id = professor_id if "professor_id" in fields_set else existing.professor_id
-            new_status = status if "status" in fields_set and status is not None else existing.status
+            new_title = (
+                title if "title" in fields_set and title is not None else existing.title
+            )
+            new_description = (
+                description if "description" in fields_set else existing.description
+            )
+            new_professor_id = (
+                professor_id if "professor_id" in fields_set else existing.professor_id
+            )
+            new_status = (
+                status
+                if "status" in fields_set and status is not None
+                else existing.status
+            )
 
             updated = CourseEntity(
                 id=existing.id,
